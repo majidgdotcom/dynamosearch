@@ -1,0 +1,145 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  DynamoSearch — Shared Infrastructure
+  DynamoDB people table, Cognito User Pool, CloudWatch log groups.
+
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [dev, staging, prod]
+    Default: dev
+
+Resources:
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # DynamoDB — dynamosearch-<env>
+  #
+  # Item types:
+  #   PERSON       PK=PERSON#<id>    SK=PERSON#<id>
+  #   TOKEN_INDEX  PK=TOKEN#<prefix> SK=CREATED#<iso>#<personId>
+  #
+  # GSI1 — ALL_PEOPLE / CREATED#<iso>#<id>  → paginated list, newest first
+  # GSI2 — EMAIL#<email> / PERSON#<id>      → email lookup (sparse)
+  # ═══════════════════════════════════════════════════════════════════════════
+  PeopleTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub 'dynamosearch-${Environment}'
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      AttributeDefinitions:
+        - { AttributeName: PK,     AttributeType: S }
+        - { AttributeName: SK,     AttributeType: S }
+        - { AttributeName: GSI1PK, AttributeType: S }
+        - { AttributeName: GSI1SK, AttributeType: S }
+        - { AttributeName: GSI2PK, AttributeType: S }
+        - { AttributeName: GSI2SK, AttributeType: S }
+      KeySchema:
+        - { AttributeName: PK, KeyType: HASH  }
+        - { AttributeName: SK, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        # GSI1 — paginated people list, newest first
+        - IndexName: GSI1
+          KeySchema:
+            - { AttributeName: GSI1PK, KeyType: HASH  }
+            - { AttributeName: GSI1SK, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        # GSI2 — email uniqueness check + lookup (sparse: only PERSON items write GSI2PK)
+        - IndexName: GSI2
+          KeySchema:
+            - { AttributeName: GSI2PK, KeyType: HASH  }
+            - { AttributeName: GSI2SK, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # Cognito
+  # ═══════════════════════════════════════════════════════════════════════════
+  CognitoUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub 'dynamosearch-users-${Environment}'
+      UsernameAttributes:
+        - email
+      AutoVerifiedAttributes:
+        - email
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+      MfaConfiguration: 'OFF'
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+
+  CognitoUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub 'dynamosearch-web-${Environment}'
+      UserPoolId: !Ref CognitoUserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+        - ALLOW_USER_PASSWORD_AUTH
+      PreventUserExistenceErrors: ENABLED
+      SupportedIdentityProviders:
+        - COGNITO
+
+  AdminGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: admin
+      UserPoolId: !Ref CognitoUserPool
+      Description: 'Admins — full CRUD on person records'
+      Precedence: 1
+
+  UserGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: user
+      UserPoolId: !Ref CognitoUserPool
+      Description: 'Regular users — read-only access'
+      Precedence: 2
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # CloudWatch
+  # ═══════════════════════════════════════════════════════════════════════════
+  PeopleServiceLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Retain
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/dynamosearch-people-service-${Environment}'
+      RetentionInDays: 30
+
+Outputs:
+  PeopleTableName:
+    Value: !Ref PeopleTable
+    Export:
+      Name: !Sub 'dynamosearch-${Environment}-PeopleTableName'
+
+  PeopleTableArn:
+    Value: !GetAtt PeopleTable.Arn
+    Export:
+      Name: !Sub 'dynamosearch-${Environment}-PeopleTableArn'
+
+  CognitoUserPoolId:
+    Value: !Ref CognitoUserPool
+    Export:
+      Name: !Sub 'dynamosearch-${Environment}-CognitoUserPoolId'
+
+  CognitoUserPoolArn:
+    Value: !GetAtt CognitoUserPool.Arn
+    Export:
+      Name: !Sub 'dynamosearch-${Environment}-CognitoUserPoolArn'
+
+  CognitoClientId:
+    Value: !Ref CognitoUserPoolClient
+    Export:
+      Name: !Sub 'dynamosearch-${Environment}-CognitoClientId'

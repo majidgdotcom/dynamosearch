@@ -1,0 +1,217 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  People Service — CRUD + DynamoDB full-text search for person records.
+  DynamoDB table managed in infrastructure/template.yaml, passed via PeopleTableName.
+
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [dev, staging, prod]
+  CognitoUserPoolArn:
+    Type: String
+  PeopleTableName:
+    Type: String
+    Description: Name of the people DynamoDB table (created in infrastructure/template.yaml)
+
+Globals:
+  Function:
+    Runtime: nodejs20.x
+    MemorySize: 256
+    Timeout: 15
+    CodeUri: ../../
+    Environment:
+      Variables:
+        PEOPLE_TABLE:                        !Ref PeopleTableName
+        ENVIRONMENT:                         !Ref Environment
+        AWS_NODEJS_CONNECTION_REUSE_ENABLED: '1'
+
+Resources:
+
+  # ── API Gateway ───────────────────────────────────────────────────────────────
+  PeopleApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: !Ref Environment
+      Cors:
+        AllowMethods: "'GET,POST,PUT,DELETE,OPTIONS'"
+        AllowHeaders: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key'"
+        AllowOrigin:  "'*'"
+        MaxAge:       "'600'"
+      Auth:
+        DefaultAuthorizer: CognitoAuthorizer
+        Authorizers:
+          CognitoAuthorizer:
+            UserPoolArn: !Ref CognitoUserPoolArn
+        AddDefaultAuthorizerToCorsPreflight: false
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # PUBLIC routes (Auth: NONE)
+  # ═══════════════════════════════════════════════════════════════════════════
+
+  # GET /people
+  ListPeopleFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: services/people-service/src/handlers/list-people.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref PeopleTableName
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref PeopleApi
+            Path: /people
+            Method: GET
+            Auth:
+              Authorizer: NONE
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [services/people-service/src/handlers/list-people.ts]
+        Bundle: true
+        Minify: false
+        TreeShaking: true
+        Target: es2020
+        External: ['@aws-sdk/client-dynamodb', '@aws-sdk/lib-dynamodb']
+
+  # GET /people/{id}
+  GetPersonFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: services/people-service/src/handlers/get-person.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref PeopleTableName
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref PeopleApi
+            Path: /people/{id}
+            Method: GET
+            Auth:
+              Authorizer: NONE
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [services/people-service/src/handlers/get-person.ts]
+        Bundle: true
+        Minify: false
+        TreeShaking: true
+        Target: es2020
+        External: ['@aws-sdk/client-dynamodb', '@aws-sdk/lib-dynamodb']
+
+  # GET /people/search?q=...
+  SearchPeopleFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: services/people-service/src/handlers/search-people.handler
+      Timeout: 29
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref PeopleTableName
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref PeopleApi
+            Path: /people/search
+            Method: GET
+            Auth:
+              Authorizer: NONE
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [services/people-service/src/handlers/search-people.ts]
+        Bundle: true
+        Minify: false
+        TreeShaking: true
+        Target: es2020
+        External: ['@aws-sdk/client-dynamodb', '@aws-sdk/lib-dynamodb']
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # ADMIN-ONLY routes (Cognito JWT + assertAdmin() in handler)
+  # ═══════════════════════════════════════════════════════════════════════════
+
+  # POST /people
+  CreatePersonFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: services/people-service/src/handlers/create-person.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PeopleTableName
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref PeopleApi
+            Path: /people
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [services/people-service/src/handlers/create-person.ts]
+        Bundle: true
+        Minify: false
+        TreeShaking: true
+        Target: es2020
+        External: ['@aws-sdk/client-dynamodb', '@aws-sdk/lib-dynamodb']
+
+  # PUT /people/{id}
+  UpdatePersonFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: services/people-service/src/handlers/update-person.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PeopleTableName
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref PeopleApi
+            Path: /people/{id}
+            Method: PUT
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [services/people-service/src/handlers/update-person.ts]
+        Bundle: true
+        Minify: false
+        TreeShaking: true
+        Target: es2020
+        External: ['@aws-sdk/client-dynamodb', '@aws-sdk/lib-dynamodb']
+
+  # DELETE /people/{id}
+  DeletePersonFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: services/people-service/src/handlers/delete-person.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PeopleTableName
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref PeopleApi
+            Path: /people/{id}
+            Method: DELETE
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [services/people-service/src/handlers/delete-person.ts]
+        Bundle: true
+        Minify: false
+        TreeShaking: true
+        Target: es2020
+        External: ['@aws-sdk/client-dynamodb', '@aws-sdk/lib-dynamodb']
+
+Outputs:
+  PeopleApiUrl:
+    Value: !Sub 'https://${PeopleApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}'
+    Export:
+      Name: !Sub '${Environment}-PeopleApiUrl'

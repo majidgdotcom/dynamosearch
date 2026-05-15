@@ -1,0 +1,18 @@
+{
+  "name": "dynamosearch",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "frontend"
+  ],
+  "scripts": {
+    "build:shared": "yarn workspace @dynamosearch/shared build",
+    "test": "yarn workspaces run test",
+    "lint": "yarn workspaces run lint"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0"
+  }
+}
