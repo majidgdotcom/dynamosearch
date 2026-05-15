@@ -11,3 +11,6 @@ samconfig.toml
 *.log
 .DS_Store
 build/
+packages/shared/dist/
+frontend/.env.local
+packages/shared/dist/
