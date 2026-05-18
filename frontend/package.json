@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@aws-amplify/auth": "^6.0.0",
+    "@aws-amplify/core": "^6.16.3",
     "@dynamosearch/shared": "*",
     "@tanstack/react-query": "^5.0.0",
     "aws-amplify": "^6.0.0",
