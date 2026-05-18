@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >
   DynamoSearch — Shared Infrastructure
-  DynamoDB people table, Cognito User Pool, CloudWatch log groups.
+  DynamoDB people table, Cognito User Pool.
 
 Parameters:
   Environment:
@@ -107,16 +107,6 @@ Resources:
       UserPoolId: !Ref CognitoUserPool
       Description: 'Regular users — read-only access'
       Precedence: 2
-
-  # ═══════════════════════════════════════════════════════════════════════════
-  # CloudWatch
-  # ═══════════════════════════════════════════════════════════════════════════
-  PeopleServiceLogGroup:
-    Type: AWS::Logs::LogGroup
-    DeletionPolicy: Retain
-    Properties:
-      LogGroupName: !Sub '/aws/lambda/dynamosearch-people-service-${Environment}'
-      RetentionInDays: 30
 
 Outputs:
   PeopleTableName:
