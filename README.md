@@ -180,8 +180,8 @@ aws cognito-idp admin-confirm-sign-up \
   --user-pool-id <CognitoUserPoolId> \
   --username you@example.com
 
-chmod +x ../infrastructure/add-admin.sh
-../infrastructure/add-admin.sh you@example.com <CognitoUserPoolId>
+chmod +x infrastructure/add-admin.sh
+./infrastructure/add-admin.sh you@example.com <CognitoUserPoolId>
 ```
 
 > The user must **sign out and sign back in** after being added to the admin group for the `cognito:groups` claim to appear in their JWT token.
